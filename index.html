@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>百亿垃圾桶 — 离线翻垃圾收集游戏</title>
+  <meta name="description" content="模仿 100bcards.com 的纯静态离线翻垃圾桶抽卡游戏：从人类丢弃的一千亿件垃圾里，翻出任何可能出现的东西。本地存储，不联网，可直接部署 GitHub Pages。" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2323352d'/%3E%3Cpath d='M8 11h16l-1.5 14a2 2 0 0 1-2 1.8h-9a2 2 0 0 1-2-1.8L8 11Z' fill='%23f5efe2'/%3E%3Crect x='7' y='7.5' width='18' height='2.6' rx='1.3' fill='%23d4a648'/%3E%3Crect x='13' y='5' width='6' height='2.5' rx='1' fill='%23d4a648'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="fresh">
+  <!-- Full-screen celebration overlays -->
+  <div id="fxFlash" class="fx-flash" aria-hidden="true"></div>
+  <div id="fxRing" class="fx-ring" aria-hidden="true"></div>
+  <div id="fxMotes" class="fx-motes" aria-hidden="true"></div>
+
+  <!-- Top trophy unlock banner -->
+  <div id="trophyToast" class="trophy-toast" role="status" aria-live="polite" hidden>
+    <div class="toast-icon" aria-hidden="true">🏆</div>
+    <div class="toast-body">
+      <div class="toast-kicker" id="toastKicker">成就解锁</div>
+      <div class="toast-title" id="toastTitle"></div>
+    </div>
+    <div class="toast-exp" id="toastExp">+2 EXP</div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="topbar">
+      <h1 class="brand-title">
+        <span class="brand-pre" id="brandPre">百亿</span>
+        <span class="brand-main" id="brandMain">垃圾桶</span>
+      </h1>
+      <p class="brand-tagline" id="brandTagline">从人类丢弃的 1000 亿件垃圾里，翻出任何可能出现的东西</p>
+
+      <div class="progress-bar-row" id="progressRow">
+        <span class="lv-label" id="lvLabel">Lv 1</span>
+        <button type="button" class="icon-circle-btn" id="btnOdds" aria-label="查看概率">i</button>
+        <div class="xp-pips" id="xpPips" aria-label="经验进度"></div>
+        <button type="button" class="chest-btn" id="btnChest" aria-label="拾荒补给箱">
+          <span class="chest-svg" aria-hidden="true">
+            <svg viewBox="0 0 28 24" width="24" height="21" fill="none">
+              <rect x="2" y="8" width="24" height="14" rx="3" fill="#4b3523" stroke="#d4a648" stroke-width="1.8"/>
+              <path d="M2 10C2 5.5 5.5 3 14 3C22.5 3 26 5.5 26 10H2Z" fill="#6b4b30" stroke="#d4a648" stroke-width="1.8"/>
+              <rect x="11" y="9" width="6" height="5" rx="1.2" fill="#f0c966" stroke="#4b3523" stroke-width="1.2"/>
+            </svg>
+          </span>
+          <span class="badge-dot" id="chestBadge" hidden>0</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main class="stage-main">
+      <!-- HOME / RUMMAGE VIEW -->
+      <section id="viewHome" class="view active" aria-label="翻垃圾桶">
+        <!-- Pack / Bin Stage -->
+        <div id="packStage" class="pack-stage">
+          <div id="emptyBinCard" class="empty-bin-card" hidden>
+            <h2 id="emptyBinTitle">基础袋正在补货</h2>
+            <p id="emptyBinDesc">每 20 秒自动捡到 1 个街角垃圾袋，也可以去拾荒点免费领取更多主题垃圾桶。</p>
+            <div class="regen-timer" id="regenTimerText">00:20</div>
+            <button type="button" class="primary-pill-btn" id="btnEmergencyRefill">立刻去路边捡 3 个</button>
+          </div>
+
+          <div id="pouchWrap" class="pouch-wrap">
+            <div id="pouchInteractive" class="pouch-interactive" role="button" tabindex="0" aria-label="翻开当前垃圾袋">
+              <canvas id="activePouchCanvas" class="pouch-canvas" width="300" height="420"></canvas>
+              <div class="tear-track" id="tearTrack" aria-hidden="true">
+                <div class="tear-fill" id="tearFill"></div>
+                <div class="tear-bead" id="tearBead"></div>
+              </div>
+              <div class="pouch-glare" id="pouchGlare" aria-hidden="true"></div>
+            </div>
+            <div class="pouch-count-pill" id="pouchCountPill">×10</div>
+          </div>
+
+          <div class="stage-hint-row" id="stageHintRow">
+            <span class="swipe-hint-text" id="swipeHintText">点击或向右划开垃圾袋</span>
+          </div>
+
+          <div class="batch-row" id="batchRow" hidden>
+            <button type="button" class="soft-pill-btn" id="btnBatchOpen">连翻 5 次</button>
+          </div>
+
+          <!-- Tray of extra special bins -->
+          <div id="bagTraySection" class="bag-tray-section" hidden>
+            <div class="bag-tray" id="bagTray"></div>
+          </div>
+        </div>
+
+        <!-- Revealed Card Stage -->
+        <div id="cardStage" class="card-stage" hidden>
+          <div class="card-stage-top">
+            <button type="button" class="back-pill-btn" id="btnBackToStash" hidden>← 返回仓库</button>
+            <div class="stack-progress-pill" id="stackProgressPill" hidden>1 / 3</div>
+            <div class="exp-float-pill" id="expFloatPill" hidden>+1 经验</div>
+          </div>
+
+          <div class="card-viewport" id="cardViewport">
+            <div class="card-stack-back" id="cardStackBack" hidden aria-hidden="true"></div>
+            <div id="cardMount" class="card-mount"></div>
+          </div>
+
+          <div class="card-actions-bar" id="cardActionsBar">
+            <button type="button" class="icon-action-btn" id="btnCardFav" aria-label="收藏">
+              <span id="cardFavIcon">♡</span>
+            </button>
+            <button type="button" class="primary-cta-btn" id="btnCardNext">
+              <span id="cardNextLabel">继续翻桶</span>
+              <span class="step-dots" id="stepDots" hidden></span>
+            </button>
+            <button type="button" class="icon-action-btn" id="btnCardShare" aria-label="分享">
+              <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 6.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM6 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM14 17.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM7.8 9.1l4.4-2.2M7.8 10.9l4.4 2.2"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- COLLECTION / STASH VIEW -->
+      <section id="viewCollection" class="view" aria-label="拾荒仓库" hidden>
+        <div class="view-header">
+          <div class="collection-summary" id="collectionSummary">0 件藏品 · 0 件收藏 · 总估值 ¥0</div>
+          <div class="collection-controls">
+            <div class="seg-toggle" role="group">
+              <button type="button" class="seg-btn active" id="btnFilterAll">全部</button>
+              <button type="button" class="seg-btn" id="btnFilterFav">收藏</button>
+            </div>
+            <select id="selectSort" class="sort-select" aria-label="排序方式">
+              <option value="newest">最新翻出</option>
+              <option value="score">综合评分</option>
+              <option value="value">估值最高</option>
+              <option value="intact">完好度</option>
+              <option value="absurd">离谱度</option>
+              <option value="aroma">气味冲击</option>
+              <option value="story">故事感</option>
+              <option value="fate">奇遇值</option>
+            </select>
+          </div>
+          <div class="search-filter-row">
+            <input type="search" id="searchInput" class="search-input" placeholder="搜索名称、前主人、来源、词条…" />
+          </div>
+          <div class="rarity-pills" id="rarityFilterBar">
+            <button type="button" class="r-filter-pill" data-r="N">N</button>
+            <button type="button" class="r-filter-pill" data-r="R">R</button>
+            <button type="button" class="r-filter-pill" data-r="SR">SR</button>
+            <button type="button" class="r-filter-pill" data-r="SSR">SSR</button>
+            <button type="button" class="r-filter-pill" data-r="UR">UR</button>
+          </div>
+        </div>
+        <div id="collectionGrid" class="collection-grid"></div>
+        <div id="collectionEmpty" class="empty-state" hidden>仓库里还是空的，快去翻第一个垃圾桶吧！</div>
+      </section>
+
+      <!-- TROPHIES VIEW -->
+      <section id="viewTrophies" class="view" aria-label="拾荒成就" hidden>
+        <div class="view-header">
+          <div class="trophies-summary" id="trophiesSummary">已解锁 0 / 42 项拾荒成就</div>
+        </div>
+        <div id="trophiesList" class="trophies-list"></div>
+      </section>
+
+      <!-- SPOTS / MARKET VIEW -->
+      <section id="viewMarket" class="view" aria-label="本地拾荒点" hidden>
+        <div class="view-header">
+          <h2 class="section-heading" id="marketHeading">本地拾荒站点</h2>
+          <p class="section-sub" id="marketSubtitle">完全离线 · 按本地时钟每 15 分钟自动刷新一轮周边垃圾桶</p>
+        </div>
+
+        <div id="marketLockedBox" class="locked-notice" hidden>
+          <p id="marketLockedText">升到 Lv 2 解锁拾荒站点（再翻几次就到！）</p>
+        </div>
+
+        <div id="marketContent" hidden>
+          <!-- Legend Dumpster -->
+          <div class="market-banner legend-banner" id="marketLegendCard">
+            <canvas id="marketLegendCanvas" class="market-banner-canvas" width="120" height="168"></canvas>
+            <div class="market-banner-info">
+              <div class="market-banner-title" id="legendBinTitle">传奇拾荒金桶</div>
+              <div class="market-banner-desc" id="legendBinDesc">大幅提升 SR / SSR / UR 与传奇遗失物出现概率 · 含 5 件垃圾</div>
+              <div class="market-banner-foot">
+                <button type="button" class="claim-btn" id="btnClaimLegend">Lv 10 解锁</button>
+                <span class="cooldown-label" id="legendCooldown"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Basic Supply x5 -->
+          <div class="market-banner" id="marketBasicCard">
+            <canvas id="marketBasicCanvas" class="market-banner-canvas" width="120" height="168"></canvas>
+            <div class="market-banner-info">
+              <div class="market-banner-title" id="basicSupplyTitle">街角补给袋 ×5</div>
+              <div class="market-banner-desc" id="basicSupplyDesc">每 5 分钟可免费领取 5 个基础垃圾袋</div>
+              <div class="market-banner-foot">
+                <button type="button" class="claim-btn" id="btnClaimBasic">免费领取</button>
+                <span class="cooldown-label" id="basicCooldown"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 15-min Rotating Shelf -->
+          <div class="shelf-header">
+            <span id="rotatingTitle">周边 15 分钟轮换垃圾桶</span>
+            <span class="shelf-timer" id="slotTimer">15:00</span>
+          </div>
+          <div id="marketShelfGrid" class="market-shelf-grid"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Persistent Bottom Dock & Utility Footer -->
+    <footer class="bottom-chrome">
+      <nav id="sharedDock" class="shared-dock" aria-label="主导航">
+        <button type="button" class="dock-tab active" data-view="home" id="tabHome">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h14M6 6V4.5A1.5 1.5 0 0 1 7.5 3h5A1.5 1.5 0 0 1 14 4.5V6M5 6l1 11a1.5 1.5 0 0 0 1.5 1.3h5A1.5 1.5 0 0 0 14 17l1-11"/></svg>
+          <span id="navHomeLabel">翻桶</span>
+        </button>
+        <button type="button" class="dock-tab" data-view="collection" id="tabCollection">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M7 8h6M7 12h4"/></svg>
+          <span id="navCollectionLabel">仓库</span>
+        </button>
+        <button type="button" class="dock-tab" data-view="trophies" id="tabTrophies">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h8v5a4 4 0 0 1-8 0V4ZM6 6H4a1 1 0 0 0-1 1v1a3 3 0 0 0 3 3M14 6h2a1 1 0 0 1 1 1v1a3 3 0 0 1-3 3M10 13v3M7 16h6"/></svg>
+          <span id="navTrophiesLabel">成就</span>
+        </button>
+        <button type="button" class="dock-tab" data-view="market" id="tabMarket" hidden>
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l1.5-4h11L17 7M3 7h14v10H3V7ZM8 17v-5h4v5"/></svg>
+          <span id="navMarketLabel">拾荒点</span>
+          <span class="dock-badge" id="marketBadge" hidden>0</span>
+        </button>
+      </nav>
+
+      <div class="utility-footer">
+        <div class="utility-left">
+          <button type="button" class="util-btn" id="btnAbout" aria-label="关于与存档">i</button>
+          <button type="button" class="util-pill" id="btnLang">简体中文</button>
+          <button type="button" class="util-btn" id="btnSound" aria-label="切换音效">🔊</button>
+        </div>
+        <div class="opened-counter" id="openedCounter"></div>
+        <div class="utility-right">
+          <button type="button" class="gift-pill" id="btnGifts" hidden>🎁 <span id="giftsBtnLabel">礼物码</span></button>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- MODAL: Drop Rates / Odds -->
+  <dialog id="dlgOdds" class="sheet-dialog">
+    <div class="dialog-head">
+      <h3 id="oddsModalTitle">当前拾荒概率</h3>
+      <button type="button" class="dlg-close" data-close>×</button>
+    </div>
+    <div class="dialog-body">
+      <div class="odds-table" id="oddsTable"></div>
+      <p class="dialog-note" id="oddsNote"></p>
+    </div>
+  </dialog>
+
+  <!-- MODAL: Stat / Score / Lifespan / Trait Rank -->
+  <dialog id="dlgRank" class="sheet-dialog">
+    <div class="dialog-head">
+      <h3 id="rankModalTitle">鉴定排名</h3>
+      <button type="button" class="dlg-close" data-close>×</button>
+    </div>
+    <div class="dialog-body">
+      <div class="rank-hero" id="rankHeroValue"></div>
+      <div class="rank-line" id="rankLineText"></div>
+      <div class="rank-beats" id="rankBeatsText"></div>
+      <p class="dialog-note" id="rankExtraDesc"></p>
+    </div>
+  </dialog>
+
+  <!-- MODAL: Level Up -->
+  <dialog id="dlgLevelUp" class="sheet-dialog celebration-dialog">
+    <div class="dialog-body center-body">
+      <div class="levelup-burst" id="levelUpBadge">Lv 2</div>
+      <h3 id="levelUpTitle">拾荒等级提升！</h3>
+      <p id="levelUpDesc"></p>
+      <div class="odds-table compact" id="levelUpOdds"></div>
+      <button type="button" class="primary-cta-btn full-btn" data-close id="levelUpOkBtn">收下</button>
+    </div>
+  </dialog>
+
+  <!-- MODAL: Supply Crate Open -->
+  <dialog id="dlgChest" class="sheet-dialog celebration-dialog">
+    <div class="dialog-body center-body">
+      <h3 id="chestOpenTitle">打开拾荒补给箱</h3>
+      <canvas id="chestRewardCanvas" class="chest-reward-canvas" width="120" height="168"></canvas>
+      <div class="chest-reward-name" id="chestRewardName"></div>
+      <p class="dialog-note" id="chestOpenDesc"></p>
+      <button type="button" class="primary-cta-btn full-btn" data-close id="chestOkBtn">收下</button>
+    </div>
+  </dialog>
+
+  <!-- MODAL: Share Card Offline -->
+  <dialog id="dlgShare" class="sheet-dialog">
+    <div class="dialog-head">
+      <h3 id="shareModalTitle">离线分享这张垃圾卡片</h3>
+      <button type="button" class="dlg-close" data-close>×</button>
+    </div>
+    <div class="dialog-body center-body">
+      <canvas id="sharePreviewCanvas" class="share-preview-canvas" width="540" height="760"></canvas>
+      <div class="share-code-box" id="shareCodeText"></div>
+      <p class="dialog-note" id="shareModalDesc"></p>
+      <div class="dialog-actions-row">
+        <button type="button" class="primary-cta-btn" id="btnSaveShareImg">保存卡片图片</button>
+        <button type="button" class="soft-pill-btn" id="btnCopyShareCode">复制拾荒码</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- MODAL: Offline Gift Redemption -->
+  <dialog id="dlgGifts" class="sheet-dialog">
+    <div class="dialog-head">
+      <h3 id="giftsModalTitle">离线礼物码兑换</h3>
+      <button type="button" class="dlg-close" data-close>×</button>
+    </div>
+    <div class="dialog-body">
+      <p class="dialog-note" id="giftsModalDesc"></p>
+      <input type="text" id="giftCodeInput" class="code-input" maxlength="32" autocomplete="off" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" />
+      <div class="gift-msg" id="giftMsg" hidden></div>
+      <div class="dialog-actions-row">
+        <button type="button" class="primary-cta-btn" id="btnClaimGift">兑换卡片</button>
+        <button type="button" class="soft-pill-btn" id="btnTrySampleGift">试试内置神秘码</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- MODAL: About & Local Save Management -->
+  <dialog id="dlgAbout" class="sheet-dialog">
+    <div class="dialog-head">
+      <h3 id="aboutModalTitle">关于百亿垃圾桶 &amp; 本地存档</h3>
+      <button type="button" class="dlg-close" data-close>×</button>
+    </div>
+    <div class="dialog-body">
+      <p class="about-copy" id="aboutIntro"></p>
+      <p class="dialog-note" id="aboutOffline"></p>
+      <div class="backup-actions">
+        <button type="button" class="soft-pill-btn" id="btnExportSave">导出存档 JSON</button>
+        <button type="button" class="soft-pill-btn" id="btnImportSave">导入存档 JSON</button>
+        <button type="button" class="danger-pill-btn" id="btnResetSave">清空重玩</button>
+        <input type="file" id="importFileInput" accept="application/json,.json" hidden />
+      </div>
+      <div class="backup-status" id="backupStatus" hidden></div>
+    </div>
+  </dialog>
+
+  <!-- Offline Scripts (no external CDNs, works on GitHub Pages AND file://) -->
+  <script defer src="js/i18n.js"></script>
+  <script defer src="js/rng.js"></script>
+  <script defer src="js/data.js"></script>
+  <script defer src="js/generator.js"></script>
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/pixelart.js"></script>
+  <script defer src="js/state.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>
